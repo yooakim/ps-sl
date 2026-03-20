@@ -39,25 +39,36 @@ Gör man det är denna nyckel alltid tillgänglig men behöver inte sparas i scr
 PS C:\> . $PROFILE
 ```
 
+**OBS:** Det nya API:et använder 9-siffriga Rikshållplats-ID (format `740XXXXXX`) istället för de gamla korta SL SiteId-numren. Använd `Get-SLSite` för att slå upp rätt ID.
+
 Nu kan du pröva att söka efter id för en hållplats:
 
 ```powershell
 PS C:\> Get-SLSite -Key $apiKey -SearchString 'Slussen'
 
-name   : Slussen (Stockholm)
-id     : 9192
-lat    : 59.320283
-lon    : 18.071859
-SiteId : 9192
-Name   : Slussen (Stockholm)
+id              : 740020101
+name            : Slussen T-bana
+area_type       : RIKSHALLPLATS
+transport_modes : {METRO, BUS}
+stops           : {...}
+SiteId          : 740020101
+Name            : Slussen T-bana
+
+id              : 740077425
+name            : Slussen bussterminal
+area_type       : RIKSHALLPLATS
+transport_modes : {BUS}
+stops           : {...}
+SiteId          : 740077425
+Name            : Slussen bussterminal
 ```
 
 `SiteId` och `Name` är bakåtkompatibla alias-egenskaper som gör att pipeline-användning fortsätter fungera.
 
-För att se aktuella avgångar från Slussen:
+För att se aktuella avgångar från Slussen T-bana:
 
 ```powershell
-PS C:\> $result = Get-SLRealTimeDepartures -SiteId 9192 -Key $apiKey
+PS C:\> $result = Get-SLRealTimeDepartures -SiteId 740020101 -Key $apiKey
 
 PS C:\> $result.Departures    # Alla avgångar
 PS C:\> $result.Buses         # Bara bussar
@@ -70,7 +81,7 @@ PS C:\> $result.Ships         # Bara båtar
 Du kan också hämta avgångar för en specifik tidpunkt:
 
 ```powershell
-PS C:\> Get-SLRealTimeDepartures -SiteId 9192 -Key $apiKey -DateTime '2026-03-20T16:30'
+PS C:\> Get-SLRealTimeDepartures -SiteId 740020101 -Key $apiKey -DateTime '2026-03-20T16:30'
 ```
 
 Pipeline-stöd fungerar - sök och hämta avgångar i ett steg:

@@ -22,9 +22,12 @@ function Get-SLRealTimeDepartures {
 
     Anropar Trafiklab Realtime APIs: GET /departures/{stopId}
 
+    Det nya APIet anvander 9-siffriga Rikshallplats-ID (format 740XXXXXX).
+    Anvand Get-SLSite for att soka fram ratt ID.
+
 .PARAMETER SiteId
-    Unikt identifikationsnummer for den hallplats som aktuella avgangar skall hamtas for,
-    t.ex. 9192 for Slussen. Detta id fas fran Get-SLSite.
+    Unikt 9-siffrigt Rikshallplats-ID for den hallplats som aktuella avgangar skall hamtas for,
+    t.ex. 740020101 for Slussen T-bana. Detta id fas fran Get-SLSite.
 
 .PARAMETER Key
     En giltig API-nyckel for Trafiklab Realtime APIs.
@@ -36,24 +39,24 @@ function Get-SLRealTimeDepartures {
     Om denna parameter utelamnas hamtas aktuella avgangar.
 
 .EXAMPLE
-    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Buses
+    (Get-SLRealTimeDepartures -SiteId 740020101 -Key '<DIN_API_NYCKEL>').Buses
 
-    Hamtar ut aktuella bussavgangar fran Slussen (id=9192)
-
-.EXAMPLE
-    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Metros
-
-    Hamtar ut aktuella tunnelbaneavgangar fran Slussen (id=9192)
+    Hamtar ut aktuella bussavgangar fran Slussen T-bana (id=740020101)
 
 .EXAMPLE
-    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Departures
+    (Get-SLRealTimeDepartures -SiteId 740020101 -Key '<DIN_API_NYCKEL>').Metros
 
-    Hamtar alla avgangar oavsett trafikslag fran Slussen (id=9192)
+    Hamtar ut aktuella tunnelbaneavgangar fran Slussen T-bana (id=740020101)
 
 .EXAMPLE
-    Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>' -DateTime '2026-03-20T16:30'
+    (Get-SLRealTimeDepartures -SiteId 740020101 -Key '<DIN_API_NYCKEL>').Departures
 
-    Hamtar avgangar fran Slussen vid en specifik tidpunkt
+    Hamtar alla avgangar oavsett trafikslag fran Slussen T-bana (id=740020101)
+
+.EXAMPLE
+    Get-SLRealTimeDepartures -SiteId 740020101 -Key '<DIN_API_NYCKEL>' -DateTime '2026-03-20T16:30'
+
+    Hamtar avgangar fran Slussen T-bana vid en specifik tidpunkt
 
 .NOTES
     Mer information om APIet finns har: https://www.trafiklab.se/api/our-apis/trafiklab-realtime-apis/
@@ -88,7 +91,7 @@ function Get-SLRealTimeDepartures {
             Buses      = @($departures | Where-Object { $_.route.transport_mode -eq 'BUS' })
             Trains     = @($departures | Where-Object { $_.route.transport_mode -eq 'TRAIN' })
             Trams      = @($departures | Where-Object { $_.route.transport_mode -eq 'TRAM' })
-            Ships      = @($departures | Where-Object { $_.route.transport_mode -eq 'SHIP' })
+            Ships      = @($departures | Where-Object { $_.route.transport_mode -eq 'BOAT' })
         }
     }
 
@@ -101,9 +104,11 @@ function Get-SLSite {
 
 .DESCRIPTION
     Med denna funktion kan du fa information om en hallplats genom att soka pa namn.
-    Returnerar matchande hallplatser med id, namn och koordinater.
+    Returnerar matchande hallplatser med id, namn, trafikslag och underliggande hallplatser.
 
     Anropar Trafiklab Realtime APIs: GET /stops/name/{searchValue}
+
+    Det nya APIet anvander 9-siffriga Rikshallplats-ID (format 740XXXXXX).
 
 .PARAMETER Key
     Din API-nyckel for Trafiklab Realtime APIs.
@@ -112,14 +117,26 @@ function Get-SLSite {
     Sokstrang (minst 3 tecken).
 
 .EXAMPLE
+    Get-SLSite -Key '<DIN_API_NYCKEL>' -SearchString 'Slussen'
+
+    id               : 740020101
+    name             : Slussen T-bana
+    area_type        : RIKSHALLPLATS
+    transport_modes  : {METRO, BUS}
+    stops            : {...}
+    SiteId           : 740020101
+    Name             : Slussen T-bana
+
+.EXAMPLE
     Get-SLSite -Key '<DIN_API_NYCKEL>' -SearchString 'Roslags Nasby'
 
-    name   : Roslags Nasby (Taby)
-    id     : 9633
-    lat    : 59.435714
-    lon    : 18.057450
-    SiteId : 9633
-    Name   : Roslags Nasby (Taby)
+    id               : 740000740
+    name             : Roslags Nasby station
+    area_type        : RIKSHALLPLATS
+    transport_modes  : {TRAM, BUS}
+    stops            : {...}
+    SiteId           : 740000740
+    Name             : Roslags Nasby station
 
 .NOTES
     Det kravs en API-nyckel for att anvanda Trafiklabs APIer.
@@ -143,7 +160,7 @@ function Get-SLSite {
         Write-Verbose $uri
         $response = Invoke-RestMethod $uri
 
-        $response.stopGroups | ForEach-Object {
+        $response.stop_groups | ForEach-Object {
             $_ | Add-Member -NotePropertyName 'SiteId' -NotePropertyValue $_.id -Force -PassThru |
                  Add-Member -NotePropertyName 'Name'   -NotePropertyValue $_.name -Force -PassThru
         }
