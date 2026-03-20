@@ -62,7 +62,7 @@ function Get-SLRealTimeDepartures {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
-        [Alias('ID', 'StopId', 'id')]
+        [Alias('ID', 'StopId')]
         [string]$SiteId,
         [Parameter(Mandatory = $true)]
         [Alias('apikey')]
@@ -144,8 +144,8 @@ function Get-SLSite {
         $response = Invoke-RestMethod $uri
 
         $response.stopGroups | ForEach-Object {
-            $_ | Add-Member -NotePropertyName 'SiteId' -NotePropertyValue $_.id -PassThru |
-                 Add-Member -NotePropertyName 'Name'   -NotePropertyValue $_.name -PassThru
+            $_ | Add-Member -NotePropertyName 'SiteId' -NotePropertyValue $_.id -Force -PassThru |
+                 Add-Member -NotePropertyName 'Name'   -NotePropertyValue $_.name -Force -PassThru
         }
     }
 }
