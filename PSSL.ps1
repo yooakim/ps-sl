@@ -1,140 +1,151 @@
-﻿<#
+<#
 
-    Detta PowerShell script innehåller funktioner för att anropa TrafiStorstockholms Lokaltrafik (SL) webbservices för realtidsinformation.
+    PowerShell-funktioner for att anropa Trafiklabs Realtime APIs for realtidsinformation om
+    Storstockholms Lokaltrafik (SL).
+
+    https://www.trafiklab.se/api/our-apis/trafiklab-realtime-apis/
 
     Uppdaterat till de nya APIerna 2014-11-06
     Uppdaterat till de nya APIerna 2018-03-11
-    
+    Migrerat till Trafiklab Realtime APIs (v1) 2026-03-20
+
 #>
 function Get-SLRealTimeDepartures {
 
     <#
 .SYNOPSIS
-    Hämta avgångar i närtid för en specifik plats
+    Hamta avgangar i nartid for en specifik hallplats
 
 .DESCRIPTION
-    Används för att hämta avgångar i närtid för en specifik site gällande tunnelbana. För övriga trafikslag så använd metoden Get-SLDpsDepartures.
+    Anvands for att hamta avgangar fran en specifik hallplats. Returnerar avgangar for alla trafikslag
+    (tunnelbana, buss, tag, sparvagn, bat).
 
-    Metoden tar emot ett site-id och returnerar aktuella avgångar
-
+    Anropar Trafiklab Realtime APIs: GET /departures/{stopId}
 
 .PARAMETER SiteId
-    Unikt identifikationsnummer för den site som aktuella avgångar skall hämtas för, t.ex. 9192 för Slussen. Detta id fås från GetSite metoden
+    Unikt identifikationsnummer for den hallplats som aktuella avgangar skall hamtas for,
+    t.ex. 9192 for Slussen. Detta id fas fran Get-SLSite.
 
+.PARAMETER Key
+    En giltig API-nyckel for Trafiklab Realtime APIs.
 
-.PARAMETER apiKey
-    En giltig API nyckel 
+    Las mer om hur man far en API-nyckel pa https://www.trafiklab.se
 
-    Läs mer om hur man får en API nyckel på http://www.trafiklab.se/kom-igang
-
-.PARAMETER TimeWindow
-    Hämta avgångar inom önskat tidsfönster. Där tidsfönstret är antalet minuter från och med nu. Max 60.
-
-.EXAMPLE 
-    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<MYOWNAPIKEY>').Buses
-
-    Hämtar ut aktuella bussavgångar från Slussen (id=9192)
+.PARAMETER DateTime
+    Valfritt. Hamta avgangar fran en specifik tidpunkt (ISO 8601-format).
+    Om denna parameter utelamnas hamtas aktuella avgangar.
 
 .EXAMPLE
-    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<MYOWNAPIKEY>').Metros
+    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Buses
 
-    Hämtar ut aktuella tunnelbaneavångar från Slussen (id=9192)
+    Hamtar ut aktuella bussavgangar fran Slussen (id=9192)
 
+.EXAMPLE
+    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Metros
+
+    Hamtar ut aktuella tunnelbaneavgangar fran Slussen (id=9192)
+
+.EXAMPLE
+    (Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>').Departures
+
+    Hamtar alla avgangar oavsett trafikslag fran Slussen (id=9192)
+
+.EXAMPLE
+    Get-SLRealTimeDepartures -SiteId 9192 -Key '<DIN_API_NYCKEL>' -DateTime '2026-03-20T16:30'
+
+    Hamtar avgangar fran Slussen vid en specifik tidpunkt
 
 .NOTES
-    Mer information om APIet som används finns här https://www.trafiklab.se/api/sl-realtidsinformation-4
+    Mer information om APIet finns har: https://www.trafiklab.se/api/our-apis/trafiklab-realtime-apis/
 
-#>   
-    [CmdletBinding()]       
+#>
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
-        [Alias('ID')]
-        [int]$SiteId, 
+        [Alias('ID', 'StopId', 'id')]
+        [string]$SiteId,
         [Parameter(Mandatory = $true)]
         [Alias('apikey')]
-        [string]$Key, 
+        [string]$Key,
         [Parameter(Mandatory = $false)]
-        [Alias('time')]
-        [int]$TimeWindow = 15,
-        [Parameter(Mandatory = $false)]
-        [ValidateSet("json", "xml")]
-        [string]$Format = 'json'
+        [datetime]$DateTime
     )
-    
+
     process {
-        $uri = "http://api.sl.se/api2/realtimedeparturesV4.$($Format)?key=$Key&siteid=$SiteId&timewindow=$TimeWindow"
-        (Invoke-RestMethod $uri).ResponseData
+        $base = "https://realtime-api.trafiklab.se/v1/departures/$SiteId"
+        if ($DateTime) {
+            $base += "/$($DateTime.ToString('yyyy-MM-ddTHH:mm'))"
+        }
+        $uri = "${base}?key=$Key"
+
+        $response = Invoke-RestMethod $uri
+        $departures = $response.departures
+
+        [PSCustomObject]@{
+            Timestamp  = $response.timestamp
+            Departures = $departures
+            Metros     = @($departures | Where-Object { $_.route.transport_mode -eq 'METRO' })
+            Buses      = @($departures | Where-Object { $_.route.transport_mode -eq 'BUS' })
+            Trains     = @($departures | Where-Object { $_.route.transport_mode -eq 'TRAIN' })
+            Trams      = @($departures | Where-Object { $_.route.transport_mode -eq 'TRAM' })
+            Ships      = @($departures | Where-Object { $_.route.transport_mode -eq 'SHIP' })
+        }
     }
-     
+
 }
 
 function Get-SLSite {
     <#
 .SYNOPSIS
-    Med denna funktion kan du få information om en plats genom att skicka in delar av platsens namn. Du kan välja mellan att bara söka efter hållplatsområden eller hållplatser, adresser och platser.
+    Sok efter hallplatser genom att skicka in delar av platsens namn.
+
+.DESCRIPTION
+    Med denna funktion kan du fa information om en hallplats genom att soka pa namn.
+    Returnerar matchande hallplatser med id, namn och koordinater.
+
+    Anropar Trafiklab Realtime APIs: GET /stops/name/{searchValue}
 
 .PARAMETER Key
-    Din API nyckel
+    Din API-nyckel for Trafiklab Realtime APIs.
 
 .PARAMETER SearchString
-    Söksträngen
-
-.PARAMETER StationsOnly
-    Om ”True” returneras endast hållplatser. True = default
-
-.PARAMETER MaxResults
-    Maximalt antal resultat som önskas. 10 är default, det går inte att få mer än 50.
+    Sokstrang (minst 3 tecken).
 
 .EXAMPLE
-    Get-SLSite -Key $TrafikLab.'<MYOWNAPIKEY>' -SearchString 'Roslags Näsby'
+    Get-SLSite -Key '<DIN_API_NYCKEL>' -SearchString 'Roslags Nasby'
 
-    Name   : Roslags Näsby (Täby)
+    name   : Roslags Nasby (Taby)
+    id     : 9633
+    lat    : 59.435714
+    lon    : 18.057450
     SiteId : 9633
-    Type   : Station
-    X      : 18057450
-    Y      : 59435714
-
-    Name   : Roslags Näsby trafikplats (Täby)
-    SiteId : 2200
-    Type   : Station
-    X      : 18069189
-    Y      : 59434446
-    .
-    .
-    .
-
-
+    Name   : Roslags Nasby (Taby)
 
 .NOTES
-    Det krävs en API nyckel för att använda Trafkiklabs APIer. Skaffa en egen nyckel här.
+    Det kravs en API-nyckel for att anvanda Trafiklabs APIer.
+    Skaffa en egen nyckel pa https://www.trafiklab.se
 
 #>
-    [CmdletBinding()]       
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$Key, 
+        [string]$Key,
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
-        [string]$SearchString,
-
-        [Parameter(Mandatory = $false)]
-        [bool]$StationsOnly = $true,
-
-        [Parameter(Mandatory = $false)]
-        [ValidateRange(10, 50)]
-        [int]$MaxResults = 10,
-
-        [Parameter(Mandatory = $false)]
-        [ValidateSet("json", "xml")]
-        [string]$Format = 'json'
+        [ValidateLength(3, 256)]
+        [string]$SearchString
     )
-    
-    process {    
-        $uri = "https://api.sl.se/api2/typeahead.$($Format)?key=$Key&searchstring=$SearchString&stationsonly=$($StationsOnly)&maxresults=$($MaxResults)"
+
+    process {
+        $encoded = [System.Uri]::EscapeDataString($SearchString)
+        $uri = "https://realtime-api.trafiklab.se/v1/stops/name/${encoded}?key=$Key"
         Write-Verbose $uri
-        (Invoke-RestMethod $uri).ResponseData
+        $response = Invoke-RestMethod $uri
+
+        $response.stopGroups | ForEach-Object {
+            $_ | Add-Member -NotePropertyName 'SiteId' -NotePropertyValue $_.id -PassThru |
+                 Add-Member -NotePropertyName 'Name'   -NotePropertyValue $_.name -PassThru
+        }
     }
 }
-
-get-help Get-SLSite -Examples
